@@ -1,5 +1,6 @@
 # Local .terraform directories (downloaded providers, modules, and backend cache)
 **/.terraform/
+.terraform.lock.hcl
 
 # State files (stored in S3 remote backend, never committed)
 *.tfstate
