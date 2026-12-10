@@ -40,13 +40,14 @@ Terraform configuration and GitHub Actions CI/CD pipeline for provisioning a min
 
 Defined in [.github/workflows/terraform-pipeline.yaml](.github/workflows/terraform-pipeline.yaml):
 
-- **On Pull Request to `main`:**
-  - Runs `terraform fmt -check -recursive`, `terraform init`, `terraform validate`, and `terraform plan -detailed-exitcode`.
-  - Posts the plan output as a comment on same-repo pull requests.
-- **On Push / Merge to `main`:**
-  - Re-runs format, validation, and `terraform plan -detailed-exitcode`:
-    - **Changes / drift detected (exit code `2`):** Uploads the `tfplan` artifact and queues the `apply` job under the `production` environment. GitHub pauses and shows the **Review deployments -> Approve and deploy** button to the required reviewer(s). After approval, `terraform apply` runs and sends a Slack notification.
-    - **No changes detected (exit code `0`):** The `apply` job is skipped (no approval button is created) and a Slack notification is sent reporting that no changes or drift were found.
+- **On Pull Request to `main` (`plan` job):**
+  - Runs `terraform fmt -check -recursive`, `terraform init`, `terraform validate`, and `terraform plan -detailed-exitcode -out=tfplan`.
+  - Comments the plan output on same-repo pull requests and uploads the `pr-plan-<pr_number>` artifact (`plan_status.txt` and `tfplan`).
+- **On Push / Merge to `main` (`resolve-pr-plan` -> `apply` or `notify-no-changes`):**
+  - Skips `fmt`, `validate`, and `plan` completely (`plan` job only runs on pull requests).
+  - Resolves the merged PR's successful `pull_request` workflow run and downloads its `pr-plan-<pr_number>` artifact:
+    - **Changes / drift detected (`has_changes = true`):** Queues the `apply` job under the `production` environment. GitHub pauses and shows the **Review deployments -> Approve and deploy** button to the required reviewer(s). After approval, it downloads `tfplan`, runs `terraform apply -auto-approve tfplan`, and sends a Slack notification.
+    - **No changes detected (`has_changes = false`):** The `apply` job is skipped (no approval button is created) and `notify-no-changes` sends a Slack notification reporting that no changes or drift were found.
 
 ## Variables
 
