@@ -186,7 +186,7 @@ jobs:
           echo "has_changes=$HAS_CHANGES" >> "$GITHUB_OUTPUT"
 
   notify-no-changes:
-    name: Notify Slack (No Changes Detected)
+    name: Notify Slack (No Changes - Destroy Approval Pending)
     runs-on: ubuntu-latest
     needs: resolve-pr-plan
     if: >-
@@ -196,13 +196,13 @@ jobs:
       needs.resolve-pr-plan.outputs.has_changes == 'false'
 
     steps:
-      - name: Send Slack Notification (No Changes)
+      - name: Send Slack Notification (No Changes / Destroy Approval Pending)
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
         run: |
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           PAYLOAD=$(jq -n \
-            --arg text ":white_check_mark: *Terraform Drift Check: No Changes Detected*" \
+            --arg text ":warning: *Terraform: No Changes Detected — Destroy Approval Required*" \
             --arg repo "${{ github.repository }}" \
             --arg branch "${{ github.ref_name }}" \
             --arg sha "${{ github.sha }}" \
@@ -215,7 +215,77 @@ jobs:
                   type: "section",
                   text: {
                     type: "mrkdwn",
-                    text: ($text + "\nNo infrastructure changes or drift were found on `" + $branch + "`. The manual `terraform apply` approval button was not triggered.")
+                    text: ($text + "\nNo infrastructure changes were found on `" + $branch + "`. Approve or reject the `production-destroy` deployment in GitHub Actions to decide whether to destroy the infrastructure.")
+                  }
+                },
+                {
+                  type: "section",
+                  fields: [
+                    { type: "mrkdwn", text: ("*Repository:*\n" + $repo) },
+                    { type: "mrkdwn", text: ("*Triggered by:*\n" + $actor) },
+                    { type: "mrkdwn", text: ("*Commit:*\n`" + ($sha[0:7]) + "`") },
+                    { type: "mrkdwn", text: ("*Review Run:*\n<" + $url + "|Review Deployments>") }
+                  ]
+                }
+              ]
+            }')
+          curl -fsS -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
+
+  destroy:
+    name: Terraform Destroy (Admin Approval Required)
+    runs-on: ubuntu-latest
+    needs: [resolve-pr-plan, notify-no-changes]
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.resolve-pr-plan.result == 'success' &&
+      needs.resolve-pr-plan.outputs.has_changes == 'false'
+    environment:
+      name: production-destroy
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Terraform Destroy
+        run: terraform destroy -no-color -input=false -auto-approve
+
+      - name: Send Slack Notification (Destroy Succeeded)
+        if: success()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          PAYLOAD=$(jq -n \
+            --arg text ":wastebasket: *Terraform Destroy Succeeded*" \
+            --arg repo "${{ github.repository }}" \
+            --arg branch "${{ github.ref_name }}" \
+            --arg sha "${{ github.sha }}" \
+            --arg actor "${{ github.actor }}" \
+            --arg url "$RUN_URL" \
+            '{
+              text: $text,
+              blocks: [
+                {
+                  type: "section",
+                  text: {
+                    type: "mrkdwn",
+                    text: ($text + "\nAdmin approved destruction on `" + $branch + "`. All Terraform-managed infrastructure has been destroyed.")
                   }
                 },
                 {
