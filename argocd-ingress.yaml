@@ -1,25 +1,25 @@
-apiVersion: networking.k8s.io/v1 
-kind: Ingress 
-metadata: 
-  name: argocd-ingress 
-  namespace: argocd 
-  annotations: 
-    kubernetes.io/ingress.class: alb 
-    alb.ingress.kubernetes.io/scheme: internet-facing 
-    alb.ingress.kubernetes.io/target-type: ip 
-    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:667836586343:certificate/9db5c592-4a37-42ed-9e4b-0f786739fcae
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]' 
-    alb.ingress.kubernetes.io/ssl-redirect: '443' 
-    alb.ingress.kubernetes.io/backend-protocol: HTTPS 
-spec: 
-  rules: 
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-ingress
+  namespace: argocd
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:667836586343:certificate/d69ee151-e567-4290-8139-2c94d6197db2
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: '443'
+    alb.ingress.kubernetes.io/backend-protocol: HTTPS
+spec:
+  ingressClassName: alb
+  rules:
     - host: argocd.restdigi.online
-      http: 
-        paths: 
-          - path: / 
-            pathType: Prefix 
-            backend: 
-              service: 
-                name: argocd-server 
-                port: 
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
                   number: 443

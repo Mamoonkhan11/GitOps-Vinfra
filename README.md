@@ -33,8 +33,8 @@ Terraform configuration and GitHub Actions CI/CD pipeline for provisioning a min
    - `AWS_SECRET_ACCESS_KEY`
    - `SLACK_WEBHOOK` (Incoming Webhook URL for Slack notifications)
 3. **GitHub Environment Protection** (*Settings -> Environments*):
-   - Create an environment named `production`.
-   - Enable **Required reviewers** and add the GitHub administrator(s) who will approve `terraform apply`.
+   - Create `production` with **Required reviewers** (gates `terraform apply`).
+   - Create `production-destroy` with **Required reviewers** (gates `terraform destroy`).
 
 ## CI/CD Pipeline Behavior
 
@@ -43,11 +43,11 @@ Defined in [.github/workflows/terraform-pipeline.yaml](.github/workflows/terrafo
 - **On Pull Request to `main` (`plan` job):**
   - Runs `terraform fmt -check -recursive`, `terraform init`, `terraform validate`, and `terraform plan -detailed-exitcode -out=tfplan`.
   - Comments the plan output on same-repo pull requests and uploads the `pr-plan-<pr_number>` artifact (`plan_status.txt` and `tfplan`).
-- **On Push / Merge to `main` (`resolve-pr-plan` -> `apply` or `notify-no-changes`):**
+- **On Push / Merge to `main` (`resolve-pr-plan` -> `notify-apply-pending` -> `apply` or `notify-no-changes` -> `destroy`):**
   - Skips `fmt`, `validate`, and `plan` completely (`plan` job only runs on pull requests).
   - Resolves the merged PR's successful `pull_request` workflow run and downloads its `pr-plan-<pr_number>` artifact:
-    - **Changes / drift detected (`has_changes = true`):** Queues the `apply` job under the `production` environment. GitHub pauses and shows the **Review deployments -> Approve and deploy** button to the required reviewer(s). After approval, it downloads `tfplan`, runs `terraform apply -auto-approve tfplan`, and sends a Slack notification.
-    - **No changes detected (`has_changes = false`):** The `apply` job is skipped (no approval button is created) and `notify-no-changes` sends a Slack notification reporting that no changes or drift were found.
+    - **Changes / drift detected (`has_changes = true`):** `notify-apply-pending` sends a Slack alert that changes were detected and admin approval is required, then the `apply` job pauses under the `production` environment (**Review deployments -> Approve and deploy**). After approval, it downloads `tfplan`, runs `terraform apply -auto-approve tfplan`, and sends a Slack success notification.
+    - **No changes detected (`has_changes = false`):** The `apply` job is skipped. `notify-no-changes` sends a Slack alert that no changes were found and a destroy approval is pending, and the `destroy` job pauses under the separate `production-destroy` environment. If the admin approves, it runs `terraform destroy -auto-approve` and sends a Slack confirmation; if rejected, infrastructure remains untouched.
 
 ## Variables
 
