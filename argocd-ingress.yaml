@@ -13,7 +13,7 @@ metadata:
 spec:
   ingressClassName: alb
   rules:
-    - host: argocd.restdigi.online
+    - host: argocd.<domain_name>
       http:
         paths:
           - path: /
