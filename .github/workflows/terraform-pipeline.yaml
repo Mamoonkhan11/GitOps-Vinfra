@@ -301,10 +301,56 @@ jobs:
             }')
           curl -fsS -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
 
+  notify-apply-pending:
+    name: Notify Slack (Changes Detected - Apply Approval Pending)
+    runs-on: ubuntu-latest
+    needs: resolve-pr-plan
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.resolve-pr-plan.result == 'success' &&
+      needs.resolve-pr-plan.outputs.has_changes == 'true'
+
+    steps:
+      - name: Send Slack Notification (Apply Approval Pending)
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          PAYLOAD=$(jq -n \
+            --arg text ":hourglass_flowing_sand: *Terraform: Changes Detected — Apply Approval Required*" \
+            --arg repo "${{ github.repository }}" \
+            --arg branch "${{ github.ref_name }}" \
+            --arg sha "${{ github.sha }}" \
+            --arg actor "${{ github.actor }}" \
+            --arg url "$RUN_URL" \
+            '{
+              text: $text,
+              blocks: [
+                {
+                  type: "section",
+                  text: {
+                    type: "mrkdwn",
+                    text: ($text + "\nInfrastructure changes were detected on `" + $branch + "`. Admin approval is required on the `production` environment to run `terraform apply`.")
+                  }
+                },
+                {
+                  type: "section",
+                  fields: [
+                    { type: "mrkdwn", text: ("*Repository:*\n" + $repo) },
+                    { type: "mrkdwn", text: ("*Triggered by:*\n" + $actor) },
+                    { type: "mrkdwn", text: ("*Commit:*\n`" + ($sha[0:7]) + "`") },
+                    { type: "mrkdwn", text: ("*Review Run:*\n<" + $url + "|Review Deployments>") }
+                  ]
+                }
+              ]
+            }')
+          curl -fsS -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
+
   apply:
     name: Terraform Apply (Admin Approval Required)
     runs-on: ubuntu-latest
-    needs: resolve-pr-plan
+    needs: [resolve-pr-plan, notify-apply-pending]
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
