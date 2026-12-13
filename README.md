@@ -9,7 +9,7 @@ Terraform configuration and GitHub Actions CI/CD pipeline for provisioning a min
 - **Load Balancer Integration:** Public subnets are tagged with:
   - `kubernetes.io/cluster/<cluster_name> = "shared"`
   - `kubernetes.io/role/elb = "1"`
-- **EKS Cluster:** `gitops-eks-cluster` with public API endpoint enabled (`endpoint_public_access = true`, `endpoint_private_access = false`).
+- **EKS Cluster:** `gitops-eks-cluster` with public API endpoint enabled (`endpoint_public_access = "true"`, `endpoint_private_access = false`).
 - **Managed Node Group:** `m7i-flex.large` (`desired = 1`, `min = 1`, `max = 2`) deployed in the public subnets.
 - **State Backend:** Amazon S3 (`gitops-vprofile-backend`, key `eks/terraform.tfstate`, encrypted, without DynamoDB locking).
 
